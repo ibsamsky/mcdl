@@ -3,7 +3,7 @@
   description = "mcdl: Minecraft server management tool";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgs.url = "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst";
     flake-parts.url = "github:hercules-ci/flake-parts";
   };
 
@@ -18,8 +18,10 @@
       revision = self.shortRev or self.dirtyShortRev or "unknown";
       mcdl-package =
         {
-          pkg-config,
           rustPlatform,
+
+          aws-lc,
+          pkg-config,
         }:
         rustPlatform.buildRustPackage (finalAttrs: {
           pname = "mcdl";
@@ -31,6 +33,7 @@
           MCDL_GIT_SHA = revision;
           MCDL_BUILD_DEBUG = "0";
 
+          buildInputs = [ aws-lc ];
           nativeBuildInputs = [ pkg-config ];
 
           useNextest = true;
@@ -49,33 +52,29 @@
     flake-parts.lib.mkFlake { inherit inputs; } {
       systems = lib.intersectLists lib.systems.flakeExposed lib.platforms.linux;
 
-      perSystem =
-        { self', pkgs, ... }:
-        {
-          checks = {
-            inherit (self'.packages) mcdl-debug;
+      perSystem = { self', pkgs, ... }: {
+        checks = { inherit (self'.packages) mcdl-debug; };
+
+        packages =
+          let
+            mcdl = pkgs.callPackage mcdl-package { };
+          in
+          {
+            inherit mcdl;
+
+            mcdl-debug = mcdl.overrideAttrs (
+              final: prev: {
+                pname = "${prev.pname}-debug";
+
+                cargoBuildType = "debug";
+                cargoCheckType = final.cargoBuildType;
+
+                MCDL_BUILD_DEBUG = "1";
+              }
+            );
+
+            default = mcdl;
           };
-
-          packages =
-            let
-              mcdl = pkgs.callPackage mcdl-package { };
-            in
-            {
-              inherit mcdl;
-
-              mcdl-debug = mcdl.overrideAttrs (
-                final: prev: {
-                  pname = "${prev.pname}-debug";
-
-                  cargoBuildType = "debug";
-                  cargoCheckType = final.cargoBuildType;
-
-                  MCDL_BUILD_DEBUG = "1";
-                }
-              );
-
-              default = mcdl;
-            };
-        };
+      };
     };
 }
